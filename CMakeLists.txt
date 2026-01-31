@@ -4,4 +4,4 @@ project(Psychonauts2_AP)
 
 # requirements
 add_subdirectory(RE-UE4SS)
-add_subdirectory(Psychonauts2_AP)
+add_subdirectory(RandomizerMod)
