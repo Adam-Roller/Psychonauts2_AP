@@ -9,21 +9,23 @@
 #include <Unreal/World.hpp>
 #include <Unreal/UEngine.hpp>
 
+#include <quests.hpp>
+#include <blueprintlibrary.hpp>
+
 using namespace RC;
 using namespace RC::Unreal;
 
 static bool NewGame;
-static UObject* Viewport;
+static UObject* viewport_;
 
 class RandomizerMod : public RC::CppUserModBase
 {
 public:
-    bool inited = false;
-    UFunction* OpenLevel = nullptr;
-    UFunction* AddToRazInventory = nullptr;
-    UObject* BlueprintLibrary = nullptr;
+    P2MOD::Quests* quests_ = nullptr;
+    P2MOD::BlueprintLibrary* blueprint_lib_ = nullptr;
 
-    //static UObject* UpgradeManager;
+    bool inited = false;
+    UFunction* f_open_level = nullptr;
 
     RandomizerMod() : CppUserModBase()
     {
@@ -36,41 +38,42 @@ public:
         //ModIntendedSDKVersion = STR("2.6");
         
         Output::send<LogLevel::Verbose>(STR("RandomizerMod says hello\n"));
-        //UpgradeManager = nullptr;
         NewGame = false;
-        Viewport = nullptr;
+        viewport_ = nullptr;
     }
 
     ~RandomizerMod() override
     {
     }
 
+    /*****************************************************
+    *   Hook Functions
+    ******************************************************/
+
     static void EngineTickPreCallback(UEngine* Engine, float DeltaSeconds)
     {
-        if (Viewport == nullptr)
+        if (viewport_ == nullptr)
         {
-            auto ViewportProperty = Engine->GetValuePtrByPropertyNameInChain<UObject*>(STR("GameViewport"));
-            if (ViewportProperty == nullptr)
+            auto viewport_property = Engine->GetValuePtrByPropertyNameInChain<UObject*>(STR("GameViewport"));
+            if (viewport_property == nullptr)
             {
                 Output::send<LogLevel::Verbose>(STR("Couldn't get Engine's Viewport property\n"));
                 return;
             }
-            if (*ViewportProperty == nullptr)
+            if (*viewport_property == nullptr)
             {
                 Output::send<LogLevel::Verbose>(STR("Couldn't get Engine's Viewport property deref\n"));
                 return;
             }
-            Viewport = (*ViewportProperty);
-            UWorld* ViewportWorld = Viewport->GetWorld();
-            if (ViewportWorld == nullptr)
-            {
-                Output::send<LogLevel::Verbose>(STR("Viewport's World is null\n"));
-                return;
-            }
-            Output::send<LogLevel::Verbose>(STR("Viewport's World exists!\n"));
-            Output::send<LogLevel::Verbose>(STR("World name: {}\n"), ViewportWorld->GetFullName());
+            viewport_ = (*viewport_property);
             return;
         }
+        return;
+    }
+
+    static void BeginPlayPostCallback(AActor* Context)
+    {
+        //Output::send<LogLevel::Verbose>(STR("[BeginPlayPostCallback]: {}\n"), Context->GetFullName());
         return;
     }
 
@@ -80,26 +83,24 @@ public:
         void* LoadingLevelPropertyVoid = Context.TheStack.Node()->GetPropertyByNameInChain(STR("LoadingLevel"));
         auto* TypedLoadingLevelProperty = static_cast<FEnumProperty*>(LoadingLevelPropertyVoid);
         auto* LoadingLevelValue = TypedLoadingLevelProperty->ContainerPtrToValuePtr<int8>(Context.TheStack.Locals());
-        Output::send<LogLevel::Verbose>(STR("Enum as int: {:016X}\n"), reinterpret_cast<UPTRINT>(ToRawPtr(TypedLoadingLevelProperty->GetEnum())));
-        Output::send<LogLevel::Verbose>(STR("LoadingLevelValue deref [{}]\n"), *LoadingLevelValue);
-        Output::send<LogLevel::Verbose>(STR("Attempt to find enum name: {}\n"), TypedLoadingLevelProperty->GetEnum()->GetNameByValue(*LoadingLevelValue).ToString());
 
         FName NewGameEnumName = FName(STR("FLoadingLevel::NewGame"), FNAME_Add);
         if (TypedLoadingLevelProperty->GetEnum()->GetNameByValue(*LoadingLevelValue).ToString().compare(NewGameEnumName.ToString()))
         {
             Output::send<LogLevel::Verbose>(STR("New Game Load detected!\n"));
             NewGame = true;
+            // Get Level OutParam - need to replace this with our destination level
+            auto LevelProperty = Context.TheStack.Node()->GetPropertyByNameInChain(STR("Level"));
+            auto LevelValuePtr = FindOutParamValueAddress(Context.TheStack, LevelProperty);
+            FSoftObjectPtr* LevelValue = static_cast<FSoftObjectPtr*>(LevelValuePtr);
+            Output::send<LogLevel::Verbose>(STR("Level AssetPathName: {}\n"), LevelValue->ObjectID.AssetPathName.ToString());
+            Output::send<LogLevel::Verbose>(STR("Level SubPathString: {}\n"), LevelValue->ObjectID.SubPathString.GetCharArray());
+            // Replace the Level Value
+            FName HQINAssetPathName = FName(STR("/Game/Maps/HQIN/HQIN.HQIN"));
+            LevelValue->ObjectID.AssetPathName = HQINAssetPathName;
+            //FName QUARAssetPathName = FName(STR("/Game/Maps/QUAR/QUAR.QUAR"));
+            //LevelValue->ObjectID.AssetPathName = QUARAssetPathName;
         }
-        
-        // Get Level OutParam - need to replace this with our destination level
-        auto LevelProperty = Context.TheStack.Node()->GetPropertyByNameInChain(STR("Level"));
-        auto LevelValuePtr = FindOutParamValueAddress(Context.TheStack, LevelProperty);
-        FSoftObjectPtr* LevelValue = static_cast<FSoftObjectPtr*>(LevelValuePtr);
-        Output::send<LogLevel::Verbose>(STR("Level AssetPathName: {}\n"), LevelValue->ObjectID.AssetPathName.ToString());
-        Output::send<LogLevel::Verbose>(STR("Level SubPathString: {}\n"), LevelValue->ObjectID.SubPathString.GetCharArray());
-        // Replace the Level Value
-        FName HQINAssetPathName = FName(STR("/Game/Maps/HQIN/HQIN.HQIN"));
-        LevelValue->ObjectID.AssetPathName = HQINAssetPathName;
 
         return;
     }
@@ -109,50 +110,9 @@ public:
         return;
     }
 
-    auto on_update() -> void override
-    {
-        // Wait for init
-        if (!inited)
-        {
-            return;
-        }
-
-        // Wait for function references to be valid
-        if (OpenLevel == nullptr)
-        {
-            OpenLevel = UObjectGlobals::StaticFindObject<UFunction*>(nullptr, nullptr, STR("/Script/Psychonauts2.P2BlueprintLibrary:P2OpenLevel"));
-            if (OpenLevel != nullptr)
-            {
-                Output::send<LogLevel::Verbose>(STR("Found OpenLevel\n"));
-                std::pair<int, int> CompleteQuestNewHookIDs = UObjectGlobals::RegisterHook(OpenLevel, OpenLevelHookPre, OpenLevelHookPost, nullptr);
-            }
-        }
-
-        if (BlueprintLibrary == nullptr)
-        {
-            BlueprintLibrary = UObjectGlobals::StaticFindObject<UObject*>(nullptr, nullptr, STR("/Script/Psychonauts2.Default__P2BlueprintLibrary"));
-            if (BlueprintLibrary != nullptr)
-            {
-                Output::send<LogLevel::Verbose>(STR("Found BlueprintLibrary\n"));
-                Output::send<LogLevel::Verbose>(STR("BlueprintLibrary: {}\n"), BlueprintLibrary->GetFullName());
-            }
-        }
-
-        if (BlueprintLibrary != nullptr)
-        {
-            if (AddToRazInventory == nullptr)
-            {
-                auto AddToRazInventoryName = FName(STR("AddToRazInventory"), FNAME_Add);
-                AddToRazInventory = BlueprintLibrary->GetFunctionByName(AddToRazInventoryName);
-            }
-        }
-
-        if (NewGame)
-        {
-        }
-
-        return;
-    }
+    /*****************************************************
+    *   Core UE4SS Functions
+    ******************************************************/
 
     auto on_unreal_init() -> void override
     {
@@ -161,8 +121,133 @@ public:
         auto Object = UObjectGlobals::StaticFindObject<UObject*>(nullptr, nullptr, STR("/Script/CoreUObject.Object"));
         Output::send<LogLevel::Verbose>(STR("Object Name: {}\n"), Object->GetFullName());
         Hook::RegisterEngineTickPreCallback(EngineTickPreCallback);
-    }   
+        Hook::RegisterBeginPlayPostCallback(BeginPlayPostCallback);
+        quests_ = new P2MOD::Quests();
+        blueprint_lib_ = new P2MOD::BlueprintLibrary();
+    }
+
+    auto on_update() -> void override
+    {
+        // Wait for init
+        if (!inited) {
+            return;
+        }
+
+        if (!quests_->AreQuestsFound()) {
+            quests_->FindAllQuests();
+        }
+
+        if (blueprint_lib_->IsLibraryFound()) {
+            if (!blueprint_lib_->AreFunctionsFound()) {
+                blueprint_lib_->FindFunctions();
+            }
+        } else {
+            blueprint_lib_->FindLibrary();
+        }
+
+        if (NewGame) {
+            UObject* persistent_level = GetCurrentPersistentLevel();
+            // Get the LevelScriptActor from the persistent level
+            if (persistent_level == nullptr) {
+                return;
+            }
+            auto level_script_actor = persistent_level->GetValuePtrByPropertyNameInChain<UObject*>(STR("LevelScriptActor"));
+            
+            if (persistent_level->GetPathName() != STR("/Game/Maps/HQIN/HQIN.HQIN:PersistentLevel")) {
+                //Output::send<LogLevel::Verbose>(STR("Waiting For PersistenLevel!\n"));
+                return;
+            }
+          
+            if (blueprint_lib_->AreFunctionsFound() && quests_->AreQuestsFound() && level_script_actor != nullptr) {
+                //LogQuestConditionals();
+                if (blueprint_lib_->GetQuestStatus(persistent_level, quests_->GetQuestByShortName(L"TailLoboto")) == 2) {
+                    Output::send<LogLevel::Verbose>(STR("\n\nPrinting All Quest Statuses\n"));
+                    quests_->PrintAllQuestStatuses(persistent_level, blueprint_lib_);
+                    Output::send<LogLevel::Verbose>(STR("Completing Quests\n"));
+                    quests_->CompleteAllLoboQuests(*level_script_actor, blueprint_lib_);
+                    blueprint_lib_->CompleteQuest(*level_script_actor, quests_->GetQuestByShortName(L"CheckinFrontDesk"));
+                    Output::send<LogLevel::Verbose>(STR("\n\nPrinting All Quest Statuses\n"));
+                    quests_->PrintAllQuestStatuses(persistent_level, blueprint_lib_);
+                    NewGame = false;
+                    Output::send<LogLevel::Verbose>(STR("Done with Newgame\n"));
+                }
+            } else {
+                if (!blueprint_lib_->AreFunctionsFound()) {
+                    Output::send<LogLevel::Verbose>(STR("Blueprint functions not found\n"));
+                }
+                if (!quests_->AreQuestsFound()) {
+                    Output::send<LogLevel::Verbose>(STR("Quests not found\n"));
+                }
+                if (persistent_level == nullptr) {
+                    Output::send<LogLevel::Verbose>(STR("LevelScriptActor is null\n"));
+                }
+            }
+        }
+
+        // Wait for function references to be valid
+        if (f_open_level == nullptr)
+        {
+            f_open_level = UObjectGlobals::StaticFindObject<UFunction*>(nullptr, nullptr, STR("/Script/Psychonauts2.P2BlueprintLibrary:P2OpenLevel"));
+            if (f_open_level != nullptr)
+            {
+                Output::send<LogLevel::Verbose>(STR("Found OpenLevel\n"));
+                std::pair<int, int> open_level_hook_ids = UObjectGlobals::RegisterHook(f_open_level, OpenLevelHookPre, OpenLevelHookPost, nullptr);
+            }
+        }
+
+        return;
+    }
+
+    /*****************************************************
+    *   Helper Functions
+    ******************************************************/
     
+    UObject* GetCurrentPersistentLevel()
+    {
+        // Viewport has to be set before this function
+        if (viewport_ == nullptr)
+        {
+            Output::send<LogLevel::Warning>(STR("[GetCurrentPersistentLevel]: Viewport null!"));
+            return nullptr;
+        }
+        // Get the World
+        auto world = viewport_->GetWorld();
+        if (world == nullptr)
+        {
+            Output::send<LogLevel::Verbose>(STR("[GetCurrentPersistentLevel]: Viewport's World is null"));
+            return nullptr;
+        }
+        // Get the PersistentLevel from the World
+        auto PersistentLevelPtr = world->GetValuePtrByPropertyNameInChain<UObject*>(STR("PersistentLevel"));
+        if (PersistentLevelPtr == nullptr)
+        {
+            Output::send<LogLevel::Verbose>(STR("[GetCurrentPersistentLevel]: Property Value Ptr World's PersistentLevel is null"));
+            return nullptr;
+        }
+
+        return *PersistentLevelPtr;
+    }
+
+    void LogQuestConditionals() {
+        // Get list of all P2Condition_QuestStatus
+        std::vector<UObject*> quest_status_list;
+        UObjectGlobals::FindAllOf(STR("P2Condition_QuestStatus"), quest_status_list);
+        for (auto it : quest_status_list) {
+            if (it == nullptr) {
+                Output::send<LogLevel::Verbose>(STR("[LogQuestConditionals]: Null quest condition\n"));
+                continue;
+            }
+            auto m_quest_void = it->GetValuePtrByPropertyNameInChain(STR("m_rQuest"));
+            FSoftObjectPtr* m_quest_soft = static_cast<FSoftObjectPtr*>(m_quest_void);
+            auto quest_status_enum_property = static_cast<FEnumProperty*>(it->GetPropertyByNameInChain(STR("m_eQuestStatus")));
+            auto quest_status_value = quest_status_enum_property->ContainerPtrToValuePtr<int8>(it);
+            Output::send<LogLevel::Verbose>(STR("[LogQuestConditionals]:Conditional FullName: {}\n"), it->GetFullName());
+            Output::send<LogLevel::Verbose>(STR("[LogQuestConditionals]:\tQuest AssetPath: {}\n"), m_quest_soft->ObjectID.AssetPathName.ToString());
+            Output::send<LogLevel::Verbose>(STR("[LogQuestConditionals]:\tQuest AssetSubPath: {}\n"), m_quest_soft->ObjectID.SubPathString.GetCharArray());
+            Output::send<LogLevel::Verbose>(STR("[LogQuestConditionals]:\t\tQuest Status: {}\n"), quest_status_enum_property->GetEnum()->GetNameByValue(*quest_status_value).ToString());
+        }
+    }
+
 };
 
 #define RANDOMIZER_MOD_API __declspec(dllexport)
