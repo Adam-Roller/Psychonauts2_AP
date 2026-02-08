@@ -17,6 +17,9 @@ namespace P2MOD {
 		void DebugAdvanceToQuest(RC::Unreal::UObject* world_context_object, RC::Unreal::UObject* r_quest, RC::Unreal::UObject* r_parent_quest);
 		int GetQuestStatus(RC::Unreal::UObject* world_context_object, RC::Unreal::UObject* r_quest);
 
+		void AddToRazInventory(RC::Unreal::UObject* world_context_object, RC::Unreal::UObject* item_to_add, int amount_to_add);
+		void UnlockRazAbility(RC::Unreal::UObject* world_context_object,  int ability);
+
 		//void OpenLevel(RC::Unreal::UObject* world_context, std::wstring level_name);
 
 		void LogQuestStatus(RC::Unreal::UObject* world_context_object, RC::Unreal::UObject* r_quest);
@@ -25,6 +28,8 @@ namespace P2MOD {
 		RC::Unreal::UFunction* complete_quest_new_;
 		RC::Unreal::UFunction* get_quest_status_;
 		RC::Unreal::UFunction* debug_advance_to_quest_;
+		RC::Unreal::UFunction* add_to_raz_inventory_;
 		RC::Unreal::UFunction* open_level_;
+		RC::Unreal::UFunction* unlock_raz_ability_;
 	};
 }

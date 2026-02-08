@@ -194,6 +194,7 @@ public:
           
             if (blueprint_lib_->AreFunctionsFound() && quests_->AreQuestsFound() && level_script_actor != nullptr) {
                 if (blueprint_lib_->GetQuestStatus(persistent_level, quests_->GetQuestByShortName(L"TailLoboto")) == 2) {
+                    // Complete Quests
                     Output::send<LogLevel::Verbose>(STR("\n\nPrinting All Quest Statuses\n"));
                     quests_->PrintAllQuestStatuses(persistent_level, blueprint_lib_);
                     Output::send<LogLevel::Verbose>(STR("Completing Quests\n"));
@@ -201,6 +202,16 @@ public:
                     quests_->CompleteEarlyHQINQuests(*level_script_actor, blueprint_lib_);
                     Output::send<LogLevel::Verbose>(STR("\n\nPrinting All Quest Statuses\n"));
                     quests_->PrintAllQuestStatuses(persistent_level, blueprint_lib_);
+                    // Enable TK
+                    blueprint_lib_->UnlockRazAbility(*level_script_actor, 0);
+                    // Enable radial Menu
+                    UObject* radial_menu_item = UObjectGlobals::StaticFindObject(nullptr, nullptr, STR("/Game/Characters/Raz/Abilities/INV_AbilityRadialMenu.INV_AbilityRadialMenu"));
+                    if (radial_menu_item == nullptr) {
+                        Output::send<LogLevel::Warning>(STR("Couldn't find objects for granting radial menu\n"));
+                    }
+                    else {
+                        blueprint_lib_->AddToRazInventory(*level_script_actor, radial_menu_item, 1);
+                    }
                     new_game_ = false;
                     UObjectGlobals::UnregisterHook(STR("/Script/Psychonauts2.P2BlueprintLibrary:P2OpenLevel"), open_level_hook_ids_);
                     Output::send<LogLevel::Verbose>(STR("Done with Newgame\n"));

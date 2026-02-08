@@ -13,6 +13,7 @@ BlueprintLibrary::BlueprintLibrary() {
 	this->get_quest_status_ = nullptr;
 	this->debug_advance_to_quest_ = nullptr;
 	this->open_level_ = nullptr;
+	this->add_to_raz_inventory_ = nullptr;
 }
 
 void BlueprintLibrary::FindLibrary() {
@@ -36,6 +37,12 @@ void BlueprintLibrary::FindFunctions() {
 	if (this->open_level_ == nullptr) {
 		this->open_level_ = this->blueprint_library_->GetFunctionByNameInChain(STR("P2OpenLevel"));
 	}
+	if (this->add_to_raz_inventory_ == nullptr) {
+		this->add_to_raz_inventory_ = this->blueprint_library_->GetFunctionByNameInChain(STR("AddToRazInventory"));
+	}
+	if (this->unlock_raz_ability_ == nullptr) {
+		this->unlock_raz_ability_ = this->blueprint_library_->GetFunctionByNameInChain(STR("UnlockRazAbility"));
+	}
 }
 
 bool BlueprintLibrary::IsLibraryFound() {
@@ -46,7 +53,9 @@ bool BlueprintLibrary::AreFunctionsFound() {
 	bool functions_loaded = this->complete_quest_new_ != nullptr &&
 		this->get_quest_status_ != nullptr &&
 		this->debug_advance_to_quest_ != nullptr &&
-		this->open_level_ != nullptr;
+		this->open_level_ != nullptr &&
+		this->add_to_raz_inventory_ != nullptr &&
+		this->unlock_raz_ability_ != nullptr;
 	return functions_loaded;
 }
 
@@ -148,6 +157,51 @@ void BlueprintLibrary::DebugAdvanceToQuest(RC::Unreal::UObject* world_context_ob
 	params.b_delete_save_game = false;
 
 	this->blueprint_library_->ProcessEvent(this->debug_advance_to_quest_, &params);
+}
+
+typedef struct {
+	UObject* world_context_object;
+	UObject* item_to_add;
+	int32 amount_to_add;
+} AddToRazInventoryParams;
+
+void BlueprintLibrary::AddToRazInventory(RC::Unreal::UObject* world_context_object, RC::Unreal::UObject* item_to_add, int amount_to_add) {
+	if (this->blueprint_library_ == nullptr) {
+		Output::send<LogLevel::Warning>(STR("[BlueprintLibrary::AddToRazInventory]: Called with null library pointer!\n"));
+		return;
+	}
+	if (this->add_to_raz_inventory_ == nullptr) {
+		Output::send<LogLevel::Warning>(STR("[BlueprintLibrary::AddToRazInventory]: Called with null function pointer!\n"));
+		return;
+	}
+
+	AddToRazInventoryParams params = {};
+	params.world_context_object = world_context_object;
+	params.item_to_add = item_to_add;
+	params.amount_to_add = amount_to_add;
+
+	this->blueprint_library_->ProcessEvent(this->add_to_raz_inventory_, &params);
+}
+
+typedef struct {
+	UObject* world_context_object;
+	int ability;
+} UnlockRazAbilityParams;
+
+void BlueprintLibrary::UnlockRazAbility(UObject* world_context_object, int ability) {
+	if (this->blueprint_library_ == nullptr) {
+		Output::send<LogLevel::Warning>(STR("[BlueprintLibrary::UnlockRazAbility]: Called with null library pointer!\n"));
+		return;
+	}
+	if (this->unlock_raz_ability_ == nullptr) {
+		Output::send<LogLevel::Warning>(STR("[BlueprintLibrary::UnlockRazAbility]: Called with null function pointer!\n"));
+		return;
+	}
+	UnlockRazAbilityParams params = {};
+	params.world_context_object = world_context_object;
+	params.ability = ability;
+
+	this->blueprint_library_->ProcessEvent(this->unlock_raz_ability_, &params);
 }
 
 /*
