@@ -15,7 +15,8 @@
 using namespace RC;
 using namespace RC::Unreal;
 
-static bool NewGame;
+static bool new_game_;
+static bool ready_for_quests_;
 static UObject* viewport_;
 
 class RandomizerMod : public RC::CppUserModBase
@@ -26,6 +27,7 @@ public:
 
     bool inited = false;
     UFunction* f_open_level = nullptr;
+    std::pair<int, int> open_level_hook_ids_;
 
     RandomizerMod() : CppUserModBase()
     {
@@ -38,7 +40,8 @@ public:
         //ModIntendedSDKVersion = STR("2.6");
         
         Output::send<LogLevel::Verbose>(STR("RandomizerMod says hello\n"));
-        NewGame = false;
+        new_game_ = false;
+        ready_for_quests_ = false;
         viewport_ = nullptr;
     }
 
@@ -73,7 +76,26 @@ public:
 
     static void BeginPlayPostCallback(AActor* Context)
     {
+        if (!new_game_) {
+            return;
+        }
         //Output::send<LogLevel::Verbose>(STR("[BeginPlayPostCallback]: {}\n"), Context->GetFullName());
+        //Output::send<LogLevel::Verbose>(STR("[BeginPlayPostCallback]: {}\n"), Context->GetFName().ToString());
+        //Output::send<LogLevel::Verbose>(STR("[BeginPlayPostCallback]: {}\n"), Context->GetClassPrivate()->GetName());
+        if (Context->GetClassPrivate()->GetName() == STR("HQIN_WRLD_ACT1_C")) {
+            ready_for_quests_ = true;
+        }
+        return;
+    }
+
+    static void EndPlayPreCallback(AActor* Context, EEndPlayReason reason)
+    {
+        //Output::send<LogLevel::Verbose>(STR("[EndPlayPreCallback]: {}\n"), Context->GetFullName());
+        //Output::send<LogLevel::Verbose>(STR("[EndPlayPreCallback]: {}\n"), Context->GetFName().ToString());
+        //Output::send<LogLevel::Verbose>(STR("[EndPlayPreCallback]: {}\n"), Context->GetClassPrivate()->GetName());
+        if (Context->GetPathName() == STR("/Game/Maps/Loading/Loading_NewGame.Loading_NewGame:PersistentLevel.P2WorldSettings")) {
+            ready_for_quests_ = true;
+        }
         return;
     }
 
@@ -88,7 +110,7 @@ public:
         if (TypedLoadingLevelProperty->GetEnum()->GetNameByValue(*LoadingLevelValue).ToString().compare(NewGameEnumName.ToString()))
         {
             Output::send<LogLevel::Verbose>(STR("New Game Load detected!\n"));
-            NewGame = true;
+            new_game_ = true;
             // Get Level OutParam - need to replace this with our destination level
             auto LevelProperty = Context.TheStack.Node()->GetPropertyByNameInChain(STR("Level"));
             auto LevelValuePtr = FindOutParamValueAddress(Context.TheStack, LevelProperty);
@@ -122,6 +144,7 @@ public:
         Output::send<LogLevel::Verbose>(STR("Object Name: {}\n"), Object->GetFullName());
         Hook::RegisterEngineTickPreCallback(EngineTickPreCallback);
         Hook::RegisterBeginPlayPostCallback(BeginPlayPostCallback);
+        //Hook::RegisterEndPlayPreCallback(EndPlayPreCallback);
         quests_ = new P2MOD::Quests();
         blueprint_lib_ = new P2MOD::BlueprintLibrary();
     }
@@ -131,6 +154,17 @@ public:
         // Wait for init
         if (!inited) {
             return;
+        }
+
+        // Wait for function references to be valid
+        if (f_open_level == nullptr && !ready_for_quests_)
+        {
+            f_open_level = UObjectGlobals::StaticFindObject<UFunction*>(nullptr, nullptr, STR("/Script/Psychonauts2.P2BlueprintLibrary:P2OpenLevel"));
+            if (f_open_level != nullptr)
+            {
+                Output::send<LogLevel::Verbose>(STR("Found OpenLevel\n"));
+                open_level_hook_ids_ = UObjectGlobals::RegisterHook(f_open_level, OpenLevelHookPre, OpenLevelHookPost, nullptr);
+            }
         }
 
         if (!quests_->AreQuestsFound()) {
@@ -145,7 +179,7 @@ public:
             blueprint_lib_->FindLibrary();
         }
 
-        if (NewGame) {
+        if (new_game_ && ready_for_quests_) {
             UObject* persistent_level = GetCurrentPersistentLevel();
             // Get the LevelScriptActor from the persistent level
             if (persistent_level == nullptr) {
@@ -159,16 +193,16 @@ public:
             }
           
             if (blueprint_lib_->AreFunctionsFound() && quests_->AreQuestsFound() && level_script_actor != nullptr) {
-                //LogQuestConditionals();
                 if (blueprint_lib_->GetQuestStatus(persistent_level, quests_->GetQuestByShortName(L"TailLoboto")) == 2) {
                     Output::send<LogLevel::Verbose>(STR("\n\nPrinting All Quest Statuses\n"));
                     quests_->PrintAllQuestStatuses(persistent_level, blueprint_lib_);
                     Output::send<LogLevel::Verbose>(STR("Completing Quests\n"));
                     quests_->CompleteAllLoboQuests(*level_script_actor, blueprint_lib_);
-                    blueprint_lib_->CompleteQuest(*level_script_actor, quests_->GetQuestByShortName(L"CheckinFrontDesk"));
+                    quests_->CompleteEarlyHQINQuests(*level_script_actor, blueprint_lib_);
                     Output::send<LogLevel::Verbose>(STR("\n\nPrinting All Quest Statuses\n"));
                     quests_->PrintAllQuestStatuses(persistent_level, blueprint_lib_);
-                    NewGame = false;
+                    new_game_ = false;
+                    UObjectGlobals::UnregisterHook(STR("/Script/Psychonauts2.P2BlueprintLibrary:P2OpenLevel"), open_level_hook_ids_);
                     Output::send<LogLevel::Verbose>(STR("Done with Newgame\n"));
                 }
             } else {
@@ -181,17 +215,6 @@ public:
                 if (persistent_level == nullptr) {
                     Output::send<LogLevel::Verbose>(STR("LevelScriptActor is null\n"));
                 }
-            }
-        }
-
-        // Wait for function references to be valid
-        if (f_open_level == nullptr)
-        {
-            f_open_level = UObjectGlobals::StaticFindObject<UFunction*>(nullptr, nullptr, STR("/Script/Psychonauts2.P2BlueprintLibrary:P2OpenLevel"));
-            if (f_open_level != nullptr)
-            {
-                Output::send<LogLevel::Verbose>(STR("Found OpenLevel\n"));
-                std::pair<int, int> open_level_hook_ids = UObjectGlobals::RegisterHook(f_open_level, OpenLevelHookPre, OpenLevelHookPost, nullptr);
             }
         }
 
