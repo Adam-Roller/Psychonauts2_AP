@@ -75,9 +75,7 @@ void BlueprintLibrary::CompleteQuest(RC::Unreal::UObject* world_context_object, 
 	}
 	CompleteQuestNewParams params = {};
 	params.world_context_object = world_context_object;
-	//auto weak_quest_ptr = new FWeakObjectPtr(r_quest);
 	auto soft_quest_ptr = new FSoftObjectPtr();
-	//soft_quest_ptr->WeakPtr = *weak_quest_ptr;
 	soft_quest_ptr->ObjectID.AssetPathName = FName(r_quest->GetPathName());
 	params.r_quest = *soft_quest_ptr;
 
@@ -204,7 +202,6 @@ void BlueprintLibrary::UnlockRazAbility(UObject* world_context_object, int abili
 	this->blueprint_library_->ProcessEvent(this->unlock_raz_ability_, &params);
 }
 
-/*
 typedef struct {
 	TArray<void*> m_Cutscenes;
 } FLevelTransitionCutscenesToPreloadStruct;
@@ -215,10 +212,44 @@ typedef struct {
 	FLevelTransitionCutscenesToPreloadStruct cutscenes_to_preload;
 	FSoftObjectPtr destination_player_start;
 	FSoftObjectPtr fade_params;
-	bool
+	bool override_loading_level;
+	int loading_level;
+	bool save_game;
+	bool restore_raz_to_full_health;
 } OpenLevelParams;
 
-void BlueprintLibrary::OpenLevel(RC::Unreal::UObject* world_context, std::wstring level_name) {
+void BlueprintLibrary::OpenLevel(RC::Unreal::UObject* world_context, std::wstring level_name, std::wstring dest_player_start) {
+	if (this->blueprint_library_ == nullptr) {
+		Output::send<LogLevel::Warning>(STR("[BlueprintLibrary::OpenLevel]: Called with null library pointer!\n"));
+		return;
+	}
+	if (this->open_level_ == nullptr) {
+		Output::send<LogLevel::Warning>(STR("[BlueprintLibrary::OpenLevel]: Called with null function pointer!\n"));
+		return;
+	}
+	OpenLevelParams params = {};
+	params.world_context = world_context;
 
+	auto soft_level_ptr = new FSoftObjectPtr();
+	soft_level_ptr->ObjectID.AssetPathName = FName(level_name);
+	params.level = *soft_level_ptr;
+
+	FLevelTransitionCutscenesToPreloadStruct level_tran;
+	params.cutscenes_to_preload = level_tran;
+
+	auto soft_dest_ptr = new FSoftObjectPtr();
+	if (dest_player_start != L"") {
+		soft_dest_ptr->ObjectID.AssetPathName = FName(dest_player_start);
+	}
+	params.destination_player_start = *soft_dest_ptr;
+
+	auto soft_fade_ptr = new FSoftObjectPtr();
+	params.fade_params = *soft_fade_ptr;
+
+	params.override_loading_level = false;
+	params.loading_level = 0;
+	params.save_game = false;
+	params.restore_raz_to_full_health = false;
+
+	this->blueprint_library_->ProcessEvent(this->open_level_, &params);
 }
-*/

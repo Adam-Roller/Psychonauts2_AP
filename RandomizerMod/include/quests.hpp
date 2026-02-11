@@ -17,6 +17,7 @@ namespace P2MOD {
 		void CompleteEarlyHQINQuests(RC::Unreal::UObject* world_context_object, BlueprintLibrary* blueprint_lib);
 
 		RC::Unreal::UObject* GetQuestByShortName(std::wstring quest_name);
+		std::vector<std::wstring> GetQuestNames();
 		
 	private:
 		std::unordered_map<std::wstring, RC::Unreal::UObject*> all_quests_;

@@ -20,7 +20,7 @@ namespace P2MOD {
 		void AddToRazInventory(RC::Unreal::UObject* world_context_object, RC::Unreal::UObject* item_to_add, int amount_to_add);
 		void UnlockRazAbility(RC::Unreal::UObject* world_context_object,  int ability);
 
-		//void OpenLevel(RC::Unreal::UObject* world_context, std::wstring level_name);
+		void OpenLevel(RC::Unreal::UObject* world_context, std::wstring level_name, std::wstring dest_player_start);
 
 		void LogQuestStatus(RC::Unreal::UObject* world_context_object, RC::Unreal::UObject* r_quest);
 	private:
