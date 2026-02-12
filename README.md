@@ -7,7 +7,11 @@ The command from the root directory to create the visual studio solution file is
 See the projects Issues for more information related to future progression options.
 
 Tools used so far:
+
 UE4SS
+
 Visual Studio 2026
+
 FModel
+
 Unreal Engine (4.26)
